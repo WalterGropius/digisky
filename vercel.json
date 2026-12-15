@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "rewrites": [
+    { "source": "/theme.css", "destination": "/api/theme?format=css" },
+    { "source": "/theme.json", "destination": "/api/theme?format=json" }
+  ],
+  "headers": [
+    {
+      "source": "/digisky.js",
+      "headers": [
+        { "key": "access-control-allow-origin", "value": "*" },
+        { "key": "cache-control", "value": "public, max-age=600, stale-while-revalidate=86400" }
+      ]
+    }
+  ]
+}
