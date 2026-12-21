@@ -18,6 +18,7 @@ import { useLocation, useNow, usePrefersReducedMotion, useStoredState, useWeathe
 import { PreviewCard } from './PreviewCard';
 import { DEFAULT_SETTINGS, SettingsSheet, TokensSheet, type Settings } from './Sheets';
 import { SkyCanvas } from './SkyCanvas';
+import { Stars } from './Stars';
 import { Timeline } from './Timeline';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -209,6 +210,7 @@ export function App() {
     <>
       <div className="sky-fallback" aria-hidden="true" />
       <SkyCanvas palette={state.palette} motion={settings.motion && !reducedMotion && !playing} immediate={!live} />
+      <Stars state={state} />
       <div className="grain" style={{ backgroundImage: grain }} aria-hidden="true" />
 
       <div className="shell">

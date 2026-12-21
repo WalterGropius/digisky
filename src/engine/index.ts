@@ -14,6 +14,7 @@ export * from './astro.js';
 export * from './circadian.js';
 export * from './color.js';
 export * from './sky.js';
+export * from './stars.js';
 export * from './theme.js';
 export * from './time.js';
 export * from './weather.js';
