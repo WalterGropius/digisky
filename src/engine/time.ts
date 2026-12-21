@@ -90,9 +90,17 @@ export interface LocalDay {
   key: string;
 }
 
+const lastDay = new Map<string, LocalDay>();
+
 export function localDay(date: Date, timeZone: string): LocalDay {
+  // Callers walk through a day in small steps, and Intl is slow: reuse the
+  // last day seen in the zone while the instant is still inside it.
+  const last = lastDay.get(timeZone);
+  if (last && date >= last.start && date < last.end) return last;
   const p = zonedParts(date, timeZone);
-  return localDayFromParts(p.year, p.month, p.day, timeZone);
+  const day = localDayFromParts(p.year, p.month, p.day, timeZone);
+  lastDay.set(timeZone, day);
+  return day;
 }
 
 export function localDayFromParts(year: number, month: number, day: number, timeZone: string): LocalDay {
@@ -126,8 +134,16 @@ export function formatClock(date: Date | null | undefined, timeZone: string): st
   return f.format(date);
 }
 
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
 export function formatDate(date: Date, timeZone: string, opts: Intl.DateTimeFormatOptions = {}): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long', ...opts }).format(date);
+  const key = `${timeZone}|${JSON.stringify(opts)}`;
+  let f = dateFormatters.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long', ...opts });
+    dateFormatters.set(key, f);
+  }
+  return f.format(date);
 }
 
 export function minutesBetween(a: Date, b: Date): number {
