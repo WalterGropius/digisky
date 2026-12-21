@@ -5,6 +5,8 @@
 //  4. the browser's time zone, mapped to its namesake city.
 // Coordinates sent to third-party services are rounded to ~1 km.
 
+import { guessTimeZone } from '../engine/time';
+
 export type PlaceSource = 'manual' | 'precise' | 'ip' | 'timezone';
 
 export interface Place {
@@ -14,9 +16,17 @@ export interface Place {
   country?: string;
   timeZone: string;
   source: PlaceSource;
+  /** The zone is an estimate; the weather service will name the real one. */
+  zoneGuessed?: boolean;
 }
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
+
+/** Coordinates from text (URL, data attributes), or null if they are not on Earth. */
+export function parsePlace(lat: string, lon: string): { lat: number; lon: number } | null {
+  const p = { lat: Number(lat), lon: Number(lon) };
+  return Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180 ? p : null;
+}
 
 export const browserTimeZone = (): string => {
   try {
@@ -83,20 +93,11 @@ export function precisePlace(): Promise<Place> {
     if (!('geolocation' in navigator)) return reject(new Error('Geolocation is not available'));
     navigator.geolocation.getCurrentPosition(
       (pos) =>
-        resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, timeZone: browserTimeZone(), source: 'precise' }),
+        resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, timeZone: guessTimeZone(pos.coords.longitude, browserTimeZone()), source: 'precise' }),
       (err) => reject(new Error(err.message || 'Location denied')),
       { enableHighAccuracy: false, timeout: 12000, maximumAge: 30 * 60 * 1000 },
     );
   });
-}
-
-export async function geolocationGranted(): Promise<boolean> {
-  try {
-    const status = await navigator.permissions?.query({ name: 'geolocation' as PermissionName });
-    return status?.state === 'granted';
-  } catch {
-    return false;
-  }
 }
 
 export async function reverseGeocode(lat: number, lon: number): Promise<{ name?: string; country?: string }> {

@@ -41,6 +41,21 @@ export function isValidTimeZone(timeZone: string | undefined | null): timeZone i
   }
 }
 
+/**
+ * A zone for coordinates whose real one is unknown: `local` if its clock is
+ * plausible at that longitude, else the nautical zone. Keeps bedtime on the
+ * right side of the planet until the weather service names the real zone.
+ */
+export function guessTimeZone(lon: number, local?: string): string {
+  const hours = Math.round(lon / 15);
+  if (isValidTimeZone(local)) {
+    const apart = Math.abs(tzOffsetMinutes(new Date(), local) / 60 - lon / 15);
+    if (Math.min(apart, 24 - apart) <= 3) return local;
+  }
+  // POSIX signs: Etc/GMT-9 is nine hours *ahead* of UTC.
+  return hours === 0 ? 'UTC' : `Etc/GMT${hours > 0 ? '-' : '+'}${Math.abs(hours)}`;
+}
+
 export function zonedParts(date: Date, timeZone: string): ZonedParts {
   const out: Record<string, number> = {};
   for (const p of partsFormatter(timeZone).formatToParts(date)) {
@@ -73,10 +88,13 @@ export function zonedTimeToUtc(
   timeZone: string,
 ): Date {
   const wall = Date.UTC(year, month - 1, day, hour, minute);
-  let guess = wall - tzOffsetMinutes(new Date(wall), timeZone) * 60000;
+  const first = wall - tzOffsetMinutes(new Date(wall), timeZone) * 60000;
   // Second pass settles DST edges.
-  guess = wall - tzOffsetMinutes(new Date(guess), timeZone) * 60000;
-  return new Date(guess);
+  const offset = tzOffsetMinutes(new Date(first), timeZone);
+  const second = wall - offset * 60000;
+  // A time the clocks skip (in some zones that is midnight) lands after the gap.
+  const skipped = tzOffsetMinutes(new Date(second), timeZone) !== offset;
+  return new Date(skipped ? Math.max(first, second) : second);
 }
 
 export interface LocalDay {
@@ -114,6 +132,12 @@ export function localDayFromParts(year: number, month: number, day: number, time
 export function atLocalTime(day: LocalDay, hhmm: string, timeZone: string): Date {
   const { h, m } = parseHHMM(hhmm);
   return zonedTimeToUtc(day.year, day.month, day.day, h, m, timeZone);
+}
+
+/** Bedtime that ends a local day: "00:30" is half past midnight, the next morning. */
+export function bedtimeOf(day: LocalDay, hhmm: string, timeZone: string): Date {
+  const { h, m } = parseHHMM(hhmm);
+  return zonedTimeToUtc(day.year, day.month, day.day + (h < 12 ? 1 : 0), h, m, timeZone);
 }
 
 export function parseHHMM(hhmm: string): { h: number; m: number } {

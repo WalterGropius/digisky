@@ -10,10 +10,11 @@ export function PreviewCard({ state }: Props) {
   const { events, schedule } = state.context;
   const tz = state.timeZone;
   const walk = events.sunset ? addMinutes(events.sunset, -50) : addMinutes(events.solarNoon, 120);
-  const [tasks, setTasks] = useState([
+  // The walk has no time of its own: it follows the sun of the day shown.
+  const [tasks, setTasks] = useState<{ id: number; title: string; time: string | null; done: boolean }[]>([
     { id: 1, title: 'Morning pages', time: '07:30', done: true },
     { id: 2, title: 'Design review', time: '11:00', done: false },
-    { id: 3, title: 'Walk before sunset', time: formatClock(walk, tz), done: false },
+    { id: 3, title: 'Walk before sunset', time: null, done: false },
   ]);
   const [focus, setFocus] = useState(true);
   const [draft, setDraft] = useState('');
@@ -54,7 +55,7 @@ export function PreviewCard({ state }: Props) {
               <span className="check" aria-hidden="true" />
               <span className="task-title">{t.title}</span>
             </label>
-            <span className="task-time">{t.time}</span>
+            <span className="task-time">{t.time ?? formatClock(walk, tz)}</span>
           </li>
         ))}
       </ul>

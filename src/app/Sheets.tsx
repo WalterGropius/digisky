@@ -23,10 +23,12 @@ export const DEFAULT_SETTINGS: Settings = {
 
 function Sheet({ title, onClose, children, id }: { title: string; onClose: () => void; children: ReactNode; id: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Once, on opening: the page re-renders every 20 s and must not take the
+  // focus from whatever is being typed.
+  useEffect(() => ref.current?.focus(), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
-    ref.current?.focus();
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (

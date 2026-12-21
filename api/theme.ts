@@ -9,6 +9,7 @@ import {
   DEFAULT_OPTIONS,
   fetchWeather,
   formatClock,
+  guessTimeZone,
   isValidTimeZone,
   themeOf,
   type SkyOptions,
@@ -60,7 +61,7 @@ export async function GET(request: Request): Promise<Response> {
   } catch {
     // Clear sky it is.
   }
-  if (!isValidTimeZone(timeZone)) timeZone = 'UTC';
+  if (!isValidTimeZone(timeZone)) timeZone = guessTimeZone(lon!);
 
   const options: SkyOptions = {
     circadian: q.get('circadian') !== 'off',
@@ -73,8 +74,9 @@ export async function GET(request: Request): Promise<Response> {
   const theme = themeOf(state);
   const headers: Record<string, string> = {
     'access-control-allow-origin': '*',
-    // Per-visitor answers must not be shared through the CDN.
-    'cache-control': source === 'ip' ? 'private, max-age=300' : 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+    // Per-visitor answers must not be shared through the CDN, nor may the
+    // fallback city: other visitors ask for the same URL.
+    'cache-control': source !== 'query' ? 'private, max-age=300' : 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
   };
 
   if (format === 'json') {
