@@ -2,6 +2,8 @@
 
 **The sky, as an interface.** One colour mode in place of light and dark. It follows the actual sky where the visitor is: the sun's height, the season, the clouds, and the evening.
 
+![A day over Prague in digisky, from night through dawn, noon and sunset back to night](docs/day.webp)
+
 digisky computes the sun and moon for a place and moment, reads the current weather, and turns both into two things:
 
 - A living background: a WebGL sky with soft OKLab gradients, a sun glow that sits where the sun really is, drifting clouds, haze and moonlight. If WebGL is unavailable, a layered CSS gradient takes its place.
@@ -17,6 +19,7 @@ After sunset an optional **circadian filter** removes blue and most of the green
 | Time | `src/engine/time.ts` | Time-zone maths using `Intl` only, DST safe |
 | Weather | `src/engine/weather.ts` | Open-Meteo (no key). Cloud cover, low/high cloud, precipitation, fog and wind become sky factors |
 | Sky | `src/engine/sky.ts` | Clear-sky keyframes keyed by solar altitude, then weather on top: overcast flattening, rain darkening, snow and fog brightening, cirrus "blaze" at sunset, moonlight, and city glow under cloud at night |
+| Stars | `src/engine/stars.ts` | 78 of the brightest stars at their real positions, coming out by magnitude after dusk and hidden by cloud, fog and moonlight |
 | Lamp | `src/engine/circadian.ts` | The day/night channel schedule (below) |
 | Theme | `src/engine/theme.ts` | Ember filter, contrast search for ink, glass surfaces and accent, token output |
 | Render | `src/app/shader.ts` | Fragment shader: domain-warped fbm clouds, sun glow, belt of Venus, haze, dither |
@@ -81,6 +84,8 @@ The browser's precise location is used only after you ask for it, and it is neve
 
 ## Develop
 
+Needs Node 24 (see `.nvmrc`; 22.22 or later also works). No keys or environment variables.
+
 ```bash
 npm install
 ```
@@ -97,4 +102,8 @@ npm test
 npm run build
 ```
 
-`npm run dev` also serves `/api/*`, `/theme.css` and `/theme.json` through a small Vite middleware. `npm run build` writes the app and `dist/digisky.js`. The repository deploys to Vercel as-is: a static Vite build plus two Node functions in `api/`.
+`npm run dev` also serves `/api/*`, `/theme.css` and `/theme.json` through a small Vite middleware. `npm run build` writes the app and `dist/digisky.js`; `npm run preview` then serves both. On your own machine there is no Vercel edge to locate you, so the app starts from your time zone.
+
+`npm test` covers the engine, the API and the app itself (in jsdom). CI runs the tests and the build on every pull request.
+
+The repository deploys to Vercel as-is: a static Vite build plus two Node functions in `api/`.
