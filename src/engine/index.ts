@@ -7,13 +7,14 @@ import { DEFAULT_CIRCADIAN, lampLevels, lampSchedule, type LampLevels, type Lamp
 import { skyPalette, type SkyPalette } from './sky.js';
 import { averageSky, buildTheme, circadianFilter, filterPalette, type ColorFilter, type ThemeTokens } from './theme.js';
 import { mix } from './color.js';
-import { addMinutes, localDay, type LocalDay } from './time.js';
+import { addMinutes, localDay, parseHHMM, type LocalDay } from './time.js';
 import { skyWeather, weatherLabel, type SkyWeather, type WeatherSample } from './weather.js';
 
 export * from './astro.js';
 export * from './circadian.js';
 export * from './color.js';
 export * from './sky.js';
+export * from './stars.js';
 export * from './theme.js';
 export * from './time.js';
 export * from './weather.js';
@@ -118,7 +119,7 @@ export function phaseOf(altitude: number, evening: boolean, events: SolarEvents,
   if (altitude < 6) return { id: 'golden-hour', label: 'Golden hour' };
   const fromNoon = (date.getTime() - events.solarNoon.getTime()) / 3_600_000;
   if (Math.abs(fromNoon) < 1.5) return { id: 'midday', label: 'Midday' };
-  return fromNoon < 0 ? { id: 'morning', label: 'Morning' } : { id: 'afternoon', label: 'Afternoon' };
+  return !evening ? { id: 'morning', label: 'Morning' } : { id: 'afternoon', label: 'Afternoon' };
 }
 
 /** Highest luminance a background may keep under the ember filter. */
@@ -152,15 +153,30 @@ export function sunScreenX(date: Date, events: SolarEvents, lat: number): number
   return 0.5 + 0.45 * u * (lat >= 0 ? 1 : -1);
 }
 
+/** True while the sun is sinking: from solar noon to the nadir, which rarely falls on midnight. */
+function isEvening(date: Date, events: SolarEvents): boolean {
+  const hours = (date.getTime() - events.solarNoon.getTime()) / 3_600_000;
+  return ((hours % 24) + 24) % 24 < 12;
+}
+
+/** Lamp levels, letting last night's schedule finish when bedtime is past midnight. */
+function lampAt(date: Date, context: DayContext, lat: number, lon: number, timeZone: string, options: SkyOptions): LampLevels {
+  const lamp = lampLevels(date, context.schedule);
+  if (lamp.stage !== 'night') return lamp;
+  if (parseHHMM(options.bedtime).h >= 12 && parseHHMM(options.latestBedtime).h >= 12) return lamp;
+  const before = dayContext(addMinutes(context.day.start, -60), lat, lon, timeZone, options).schedule;
+  return date < before.sleep ? lampLevels(date, before) : lamp;
+}
+
 export function computeSky(input: SkyInput): SkyState {
   const options = { ...DEFAULT_OPTIONS, ...input.options };
   const { date, lat, lon, timeZone } = input;
   const context = dayContext(date, lat, lon, timeZone, options);
   const sun = sunPosition(date, lat, lon);
   const moon = moonState(date, lat, lon);
-  const evening = date.getTime() > context.events.solarNoon.getTime();
+  const evening = isEvening(date, context.events);
   const phase = phaseOf(sun.altitude, evening, context.events, date);
-  const lamp = lampLevels(date, context.schedule);
+  const lamp = lampAt(date, context, lat, lon, timeZone, options);
   const factors = skyWeather(input.weather);
 
   const rawPalette = skyPalette({

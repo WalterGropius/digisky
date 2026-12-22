@@ -43,10 +43,11 @@ export function rgbToLab([r, g, b]: RGB): Lab {
   return linearRgbToOklab(srgbToLinear(r), srgbToLinear(g), srgbToLinear(b));
 }
 
-const inGamut = (rgb: number[]) => rgb.every((c) => c >= -1e-4 && c <= 1 + 1e-4);
+const inRange = (c: number) => c >= -1e-4 && c <= 1 + 1e-4;
+const inGamut = (rgb: RGB) => inRange(rgb[0]) && inRange(rgb[1]) && inRange(rgb[2]);
 
-/** OKLab → gamma sRGB, mapping out-of-gamut colours by reducing chroma. */
-export function labToRgb(lab: Lab): RGB {
+/** OKLab → linear sRGB, mapping out-of-gamut colours by reducing chroma. */
+function labToLinear(lab: Lab): RGB {
   let lin = oklabToLinearRgb(lab);
   if (!inGamut(lin)) {
     const [L, a, b] = lab;
@@ -60,6 +61,12 @@ export function labToRgb(lab: Lab): RGB {
     }
     lin = oklabToLinearRgb([Lc, a * lo, b * lo]);
   }
+  return lin;
+}
+
+/** OKLab → gamma sRGB, mapping out-of-gamut colours by reducing chroma. */
+export function labToRgb(lab: Lab): RGB {
+  const lin = labToLinear(lab);
   return [clamp01(linearToSrgb(lin[0])), clamp01(linearToSrgb(lin[1])), clamp01(linearToSrgb(lin[2]))];
 }
 
@@ -112,13 +119,16 @@ export function withLightness(c: Lab, L: number): Lab {
 
 /** WCAG relative luminance. */
 export function luminance(c: Lab): number {
-  const [r, g, b] = labToRgb(c).map(srgbToLinear);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const [r, g, b] = labToLinear(c);
+  return 0.2126 * clamp01(r) + 0.7152 * clamp01(g) + 0.0722 * clamp01(b);
 }
 
 export function contrast(a: Lab, b: Lab): number {
-  const la = luminance(a);
-  const lb = luminance(b);
+  return luminanceContrast(luminance(a), luminance(b));
+}
+
+/** WCAG contrast of two relative luminances. */
+export function luminanceContrast(la: number, lb: number): number {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 

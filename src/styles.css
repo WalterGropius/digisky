@@ -60,10 +60,12 @@ a:hover { text-decoration-color: currentColor; }
 
 .sky-fallback,
 .sky-canvas,
+.stars,
 .grain { position: fixed; inset: 0 0 auto; width: 100%; height: 100%; height: 100lvh; }
 .sky-fallback { background: var(--sky-gradient), var(--sky-bg); z-index: 0; }
 .sky-canvas { z-index: 0; display: block; }
 .sky-canvas[data-failed] { display: none; }
+.stars { z-index: 0; pointer-events: none; fill: var(--sky-ink); }
 .grain {
   z-index: 1;
   pointer-events: none;

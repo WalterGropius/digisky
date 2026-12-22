@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { formatClock, labToRgb, mix, type DayContext, type StripSample } from '../engine/index';
+import { atLocalTime, formatClock, labToRgb, mix, type DayContext, type StripSample } from '../engine/index';
 
 interface Props {
   strip: StripSample[];
@@ -175,7 +175,7 @@ export function Timeline({ strip, context, timeZone, shown, now, live, playing, 
 
       <div className="timeline-hours" aria-hidden="true">
         {hours.map((h) => (
-          <span key={h} style={{ left: `${(h / 24) * 100}%` }}>
+          <span key={h} style={{ left: `${pos(atLocalTime(day, `${h}:00`, timeZone)) * 100}%` }}>
             {String(h).padStart(2, '0')}
           </span>
         ))}

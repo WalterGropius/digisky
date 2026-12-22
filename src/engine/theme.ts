@@ -14,6 +14,7 @@ import {
   lch,
   linearRgbToOklab,
   luminance,
+  luminanceContrast,
   mix,
   oklabToLinearRgb,
   srgbToLinear,
@@ -112,7 +113,11 @@ function searchLightness(make: (L: number) => Lab, ok: (c: Lab) => boolean, from
  * `fg` reaches `target` contrast against every background.
  */
 function ensureAll(fg: Lab, bgs: Lab[], target: number, dir: 'lighter' | 'darker', f: ColorFilter): Lab {
-  const ok = (c: Lab) => bgs.every((bg) => contrast(c, bg) >= target);
+  const lums = bgs.map(luminance);
+  const ok = (c: Lab) => {
+    const l = luminance(c);
+    return lums.every((bg) => luminanceContrast(l, bg) >= target);
+  };
   const at = (L: number) => f([L, fg[1], fg[2]]);
   const start = f(fg);
   if (ok(start)) return start;
@@ -233,7 +238,12 @@ export function buildTheme(p: SkyPalette, ctx: ThemeContext): ThemeTokens {
     const C = isWarm ? Math.max(base.C, 0.16) : base.C;
     return tf(lch(L, C, hue));
   };
-  const accentOk = (c: Lab) => contrast(c, surfaceSolid) >= 3 && contrast(c, bg) >= 3;
+  const solidLum = luminance(surfaceSolid);
+  const bgLum = luminance(bg);
+  const accentOk = (c: Lab) => {
+    const l = luminance(c);
+    return luminanceContrast(l, solidLum) >= 3 && luminanceContrast(l, bgLum) >= 3;
+  };
   let accent = accentAt(base.L);
   if (!accentOk(accent)) accent = searchLightness(accentAt, accentOk, base.L, light ? 0 : 1);
   const accentDark = tf(lch(0.2, 0.03, toLch(accent).h));

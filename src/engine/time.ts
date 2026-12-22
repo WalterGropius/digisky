@@ -41,6 +41,21 @@ export function isValidTimeZone(timeZone: string | undefined | null): timeZone i
   }
 }
 
+/**
+ * A zone for coordinates whose real one is unknown: `local` if its clock is
+ * plausible at that longitude, else the nautical zone. Keeps bedtime on the
+ * right side of the planet until the weather service names the real zone.
+ */
+export function guessTimeZone(lon: number, local?: string): string {
+  const hours = Math.round(lon / 15);
+  if (isValidTimeZone(local)) {
+    const apart = Math.abs(tzOffsetMinutes(new Date(), local) / 60 - lon / 15);
+    if (Math.min(apart, 24 - apart) <= 3) return local;
+  }
+  // POSIX signs: Etc/GMT-9 is nine hours *ahead* of UTC.
+  return hours === 0 ? 'UTC' : `Etc/GMT${hours > 0 ? '-' : '+'}${Math.abs(hours)}`;
+}
+
 export function zonedParts(date: Date, timeZone: string): ZonedParts {
   const out: Record<string, number> = {};
   for (const p of partsFormatter(timeZone).formatToParts(date)) {
@@ -73,10 +88,13 @@ export function zonedTimeToUtc(
   timeZone: string,
 ): Date {
   const wall = Date.UTC(year, month - 1, day, hour, minute);
-  let guess = wall - tzOffsetMinutes(new Date(wall), timeZone) * 60000;
+  const first = wall - tzOffsetMinutes(new Date(wall), timeZone) * 60000;
   // Second pass settles DST edges.
-  guess = wall - tzOffsetMinutes(new Date(guess), timeZone) * 60000;
-  return new Date(guess);
+  const offset = tzOffsetMinutes(new Date(first), timeZone);
+  const second = wall - offset * 60000;
+  // A time the clocks skip (in some zones that is midnight) lands after the gap.
+  const skipped = tzOffsetMinutes(new Date(second), timeZone) !== offset;
+  return new Date(skipped ? Math.max(first, second) : second);
 }
 
 export interface LocalDay {
@@ -90,9 +108,17 @@ export interface LocalDay {
   key: string;
 }
 
+const lastDay = new Map<string, LocalDay>();
+
 export function localDay(date: Date, timeZone: string): LocalDay {
+  // Callers walk through a day in small steps, and Intl is slow: reuse the
+  // last day seen in the zone while the instant is still inside it.
+  const last = lastDay.get(timeZone);
+  if (last && date >= last.start && date < last.end) return last;
   const p = zonedParts(date, timeZone);
-  return localDayFromParts(p.year, p.month, p.day, timeZone);
+  const day = localDayFromParts(p.year, p.month, p.day, timeZone);
+  lastDay.set(timeZone, day);
+  return day;
 }
 
 export function localDayFromParts(year: number, month: number, day: number, timeZone: string): LocalDay {
@@ -106,6 +132,12 @@ export function localDayFromParts(year: number, month: number, day: number, time
 export function atLocalTime(day: LocalDay, hhmm: string, timeZone: string): Date {
   const { h, m } = parseHHMM(hhmm);
   return zonedTimeToUtc(day.year, day.month, day.day, h, m, timeZone);
+}
+
+/** Bedtime that ends a local day: "00:30" is half past midnight, the next morning. */
+export function bedtimeOf(day: LocalDay, hhmm: string, timeZone: string): Date {
+  const { h, m } = parseHHMM(hhmm);
+  return zonedTimeToUtc(day.year, day.month, day.day + (h < 12 ? 1 : 0), h, m, timeZone);
 }
 
 export function parseHHMM(hhmm: string): { h: number; m: number } {
@@ -126,8 +158,16 @@ export function formatClock(date: Date | null | undefined, timeZone: string): st
   return f.format(date);
 }
 
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
 export function formatDate(date: Date, timeZone: string, opts: Intl.DateTimeFormatOptions = {}): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long', ...opts }).format(date);
+  const key = `${timeZone}|${JSON.stringify(opts)}`;
+  let f = dateFormatters.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long', ...opts });
+    dateFormatters.set(key, f);
+  }
+  return f.format(date);
 }
 
 export function minutesBetween(a: Date, b: Date): number {

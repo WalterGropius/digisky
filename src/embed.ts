@@ -13,11 +13,12 @@
 // Sets --sky-* custom properties and color-scheme on <html>, refreshes every
 // minute, and fires a `digisky:change` event with the theme.
 
-import { browserTimeZone, timeZonePlace } from './app/location';
+import { browserTimeZone, parsePlace, timeZonePlace } from './app/location';
 import {
   computeSky,
   DEFAULT_OPTIONS,
   fetchWeather,
+  guessTimeZone,
   isValidTimeZone,
   sampleWeather,
   themeOf,
@@ -41,9 +42,11 @@ declare global {
     latestBedtime: ds.latest || DEFAULT_OPTIONS.latestBedtime,
     vibrance: ds.vibrance ? Number(ds.vibrance) : DEFAULT_OPTIONS.vibrance,
   };
-  const fixed = ds.lat && ds.lon ? { lat: Number(ds.lat), lon: Number(ds.lon) } : null;
+  if (!Number.isFinite(options.vibrance)) options.vibrance = DEFAULT_OPTIONS.vibrance;
+  const fixed = ds.lat && ds.lon ? parsePlace(ds.lat, ds.lon) : null;
+  const fixedZone = fixed && isValidTimeZone(ds.tz) ? ds.tz : null;
   let place = fixed
-    ? { ...fixed, timeZone: isValidTimeZone(ds.tz) ? ds.tz : browserTimeZone() }
+    ? { ...fixed, timeZone: fixedZone ?? guessTimeZone(fixed.lon, browserTimeZone()) }
     : timeZonePlace();
   let weather: WeatherData | null = null;
   const api = { theme: null as ThemeTokens | null, refresh: render };
@@ -70,7 +73,7 @@ declare global {
   async function loadWeather() {
     try {
       weather = await fetchWeather(place.lat, place.lon);
-      if (!fixed && weather.timezone && isValidTimeZone(weather.timezone)) place = { ...place, timeZone: weather.timezone };
+      if (!fixedZone && weather.timezone && isValidTimeZone(weather.timezone)) place = { ...place, timeZone: weather.timezone };
       render();
     } catch {
       /* keep going with a clear sky */

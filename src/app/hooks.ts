@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchWeather, isValidTimeZone, type WeatherData } from '../engine/index';
+import { fetchWeather, guessTimeZone, isValidTimeZone, type WeatherData } from '../engine/index';
 import {
-  geolocationGranted,
+  browserTimeZone,
   ipPlace,
+  parsePlace,
   preciseOptIn,
   precisePlace,
   reverseGeocode,
@@ -38,15 +39,14 @@ export type LocateStatus = 'idle' | 'locating' | 'denied';
 /** A place given in the URL (?lat=&lon=&tz=&name=) — shown, not saved. */
 export function urlPlace(): Place | null {
   const q = new URLSearchParams(location.search);
-  const lat = Number(q.get('lat'));
-  const lon = Number(q.get('lon'));
-  if (!q.get('lat') || !q.get('lon') || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const at = parsePlace(q.get('lat') || 'none', q.get('lon') || 'none');
+  if (!at) return null;
   const tz = q.get('tz');
   return {
-    lat,
-    lon,
+    ...at,
     name: q.get('name') ?? undefined,
-    timeZone: isValidTimeZone(tz) ? tz : timeZonePlace().timeZone,
+    timeZone: isValidTimeZone(tz) ? tz : guessTimeZone(at.lon, browserTimeZone()),
+    zoneGuessed: !isValidTimeZone(tz),
     source: 'manual',
   };
 }
@@ -78,9 +78,9 @@ export function useLocation() {
     const ip = await ipPlace();
     if (gen !== generation.current) return;
     if (ip) setPlace(ip);
-    if (preciseOptIn() || (await geolocationGranted())) {
-      if (gen === generation.current) await locatePrecise();
-    }
+    // Only the opt-in counts: the browser keeps its permission after someone
+    // goes back to "Automatic", and that must not switch it on again.
+    if (preciseOptIn()) await locatePrecise();
   }, [locatePrecise]);
 
   useEffect(() => {
@@ -95,7 +95,8 @@ export function useLocation() {
       lon: r.lon,
       name: r.name,
       country: r.country,
-      timeZone: isValidTimeZone(r.timeZone) ? r.timeZone : timeZonePlace().timeZone,
+      timeZone: isValidTimeZone(r.timeZone) ? r.timeZone : guessTimeZone(r.lon, browserTimeZone()),
+      zoneGuessed: !isValidTimeZone(r.timeZone),
       source: 'manual',
     };
     savePlace(p);
@@ -111,10 +112,10 @@ export function useLocation() {
     void automatic();
   }, [automatic]);
 
-  /** The weather service knows the zone of any coordinate; trust it for GPS fixes. */
+  /** The weather service knows the zone of any coordinate; trust it for GPS fixes and bare coordinates. */
   const adoptTimeZone = useCallback((tz: string | undefined) => {
     if (!isValidTimeZone(tz)) return;
-    setPlace((cur) => (cur.source === 'precise' && cur.timeZone !== tz ? { ...cur, timeZone: tz } : cur));
+    setPlace((cur) => ((cur.source === 'precise' || cur.zoneGuessed) && cur.timeZone !== tz ? { ...cur, timeZone: tz } : cur));
   }, []);
 
   return { place, status, locatePrecise, choose, reset, adoptTimeZone };
@@ -134,6 +135,8 @@ export function useWeather(lat: number, lon: number) {
     try {
       const raw = localStorage.getItem(key);
       if (raw) cached = JSON.parse(raw) as WeatherData;
+      // Older than its own forecast: better no weather than last week's.
+      if (cached && Date.now() > (cached.hourly.time.at(-1) ?? 0)) cached = null;
     } catch {
       /* ignore */
     }

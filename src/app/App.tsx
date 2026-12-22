@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   computeSky,
   dayStrip,
@@ -18,6 +18,7 @@ import { useLocation, useNow, usePrefersReducedMotion, useStoredState, useWeathe
 import { PreviewCard } from './PreviewCard';
 import { DEFAULT_SETTINGS, SettingsSheet, TokensSheet, type Settings } from './Sheets';
 import { SkyCanvas } from './SkyCanvas';
+import { Stars } from './Stars';
 import { Timeline } from './Timeline';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -57,7 +58,7 @@ function describeLamp(state: SkyState): string {
     case 'morning':
       return `Daylight climbing to its peak at ${formatClock(schedule.solarNoon, tz)}`;
     case 'afternoon':
-      return `Daylight easing towards ${schedule.beforeSunset ? 'an early wind-down' : 'sunset'} at ${formatClock(schedule.windDown, tz)}`;
+      return `Daylight easing towards ${schedule.beforeSunset || !schedule.sunset ? 'an early wind-down' : 'sunset'} at ${formatClock(schedule.windDown, tz)}`;
     case 'wind-down':
       return `Wind-down — night mode at ${formatClock(schedule.nightMode, tz)}`;
     case 'night-mode':
@@ -97,6 +98,16 @@ export function App() {
   const [sheet, setSheet] = useState<'settings' | 'tokens' | null>(null);
   const weather = useWeather(place.lat, place.lon);
   const grain = useGrain();
+
+  // The zone may arrive late (IP, weather); keep ?at= on the clock of the place
+  // until the viewer picks another moment.
+  const fromUrl = useRef(preview);
+  useEffect(() => {
+    const before = fromUrl.current;
+    const at = urlMoment(place.timeZone);
+    fromUrl.current = at;
+    setPreview((cur) => (cur && cur === before ? at : cur));
+  }, [place.timeZone]);
 
   const { adoptTimeZone } = loc;
   useEffect(() => adoptTimeZone(weather.data?.timezone), [adoptTimeZone, weather.data?.timezone]);
@@ -199,6 +210,7 @@ export function App() {
     <>
       <div className="sky-fallback" aria-hidden="true" />
       <SkyCanvas palette={state.palette} motion={settings.motion && !reducedMotion && !playing} immediate={!live} />
+      <Stars state={state} />
       <div className="grain" style={{ backgroundImage: grain }} aria-hidden="true" />
 
       <div className="shell">

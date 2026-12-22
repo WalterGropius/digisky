@@ -56,6 +56,14 @@ export function sunPosition(date: Date, lat: number, lon: number): Position {
   return { altitude: altitudeOf(H, phi, c.dec) / rad, azimuth: toCompass(azimuthOf(H, phi, c.dec)) };
 }
 
+/** Where a fixed point of the sky (J2000: hours, degrees) stands. */
+export function equatorialPosition(date: Date, lat: number, lon: number, raHours: number, decDeg: number): Position {
+  const phi = rad * lat;
+  const dec = rad * decDeg;
+  const H = siderealTime(toDays(date), rad * -lon) - rad * raHours * 15;
+  return { altitude: altitudeOf(H, phi, dec) / rad, azimuth: toCompass(azimuthOf(H, phi, dec)) };
+}
+
 // --- rise / set -----------------------------------------------------------
 
 const J0 = 0.0009;

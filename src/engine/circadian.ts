@@ -21,7 +21,7 @@
 // starts before sunset rather than breaking the bedtime limit.
 
 import { type SolarEvents } from './astro.js';
-import { addMinutes, atLocalTime, minutesBetween, type LocalDay } from './time.js';
+import { addMinutes, bedtimeOf, minutesBetween, type LocalDay } from './time.js';
 
 export interface CircadianOptions {
   /** Ideal bedtime, local "HH:MM". */
@@ -93,8 +93,8 @@ export function lampSchedule(
 ): LampSchedule {
   const o = { ...DEFAULT_CIRCADIAN, ...opts };
   const notes: string[] = [];
-  const idealSleep = atLocalTime(day, o.bedtime, timeZone);
-  let latestSleep = atLocalTime(day, o.latestBedtime, timeZone);
+  const idealSleep = bedtimeOf(day, o.bedtime, timeZone);
+  let latestSleep = bedtimeOf(day, o.latestBedtime, timeZone);
   if (latestSleep < idealSleep) latestSleep = idealSleep;
 
   const noon = events.solarNoon;
